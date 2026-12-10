@@ -85,12 +85,8 @@ class TestBasicInfrastructureMetrics(metrics_base.NetworkExporterMetricsBase):
 
         metrics_output = ''
         for cmd in (
-                ("curl -sk https://127.0.0.1:9105/metrics 2>/dev/null | "
-                 "grep '^ovs_bridge_flow_count{' | grep 'bridge=\"%s\"'")
-                % bridge,
-                ("curl -s http://127.0.0.1:9105/metrics 2>/dev/null | "
-                 "grep '^ovs_bridge_flow_count{' | grep 'bridge=\"%s\"'")
-                % bridge):
+                ("%s | grep '^ovs_bridge_flow_count{' | grep 'bridge=\"%s\"'")
+                % (metrics_base.network_exporter_curl(hypervisor_ip), bridge),):
             metrics_output = self._ssh_run_on_hypervisor(hypervisor_ip, cmd)
             count = self._parse_prom_metric_text(
                 metrics_output, OVS_BRIDGE_FLOW_COUNT_METRIC, labels)

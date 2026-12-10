@@ -227,6 +227,30 @@ OVN_NORTHD_STATUS_ACTIVE = 1
 OVS_STATE_UP = 1
 OVS_STATE_DOWN = 0
 NETWORK_EXPORTER_INSTANCE_PORT = ':9105'
+
+
+def network_exporter_curl(hypervisor_ip):
+    """Shell command printing the compute openstack-network-exporter scrape.
+
+    edpm-ansible publishes the telemetry exporters on the ctlplane IP only
+    (edpm-ansible 9cb5225e, "Bind telemetry exporters to ctlplane IP instead
+    of host network"), so the loopback address is refused on current
+    deployments. Try the ctlplane IP the test already SSHes to first and keep
+    the loopback as a fallback for deployments that still use the host
+    network. HTTPS is tried before HTTP on each address.
+    """
+    hosts = []
+    for host in (hypervisor_ip, '127.0.0.1'):
+        if host and host not in hosts:
+            hosts.append(host)
+    cmds = []
+    for host in hosts:
+        addr = '[%s]' % host if ':' in host else host
+        cmds.append('curl -sk https://%s%s/metrics 2>/dev/null'
+                    % (addr, NETWORK_EXPORTER_INSTANCE_PORT))
+        cmds.append('curl -s http://%s%s/metrics 2>/dev/null'
+                    % (addr, NETWORK_EXPORTER_INSTANCE_PORT))
+    return '{ %s; }' % ' || '.join(cmds)
 FLOW_COUNT_RE = re.compile(r'flow_count=(\d+)', re.IGNORECASE)
 DPCTL_DATAPATH_HEADER_RE = re.compile(r'^([\w-]+)@([\w-]+):$')
 DPCTL_LOOKUPS_LINE_RE = re.compile(
@@ -500,12 +524,9 @@ class NetworkExporterMetricsBase(base_test.BaseTest):
 
     def _scrape_compute_metrics_text(self, hypervisor_ip):
         """Return openstack-network-exporter Prometheus text from a compute node."""
-        cmd_https = "curl -sk https://127.0.0.1:9105/metrics 2>/dev/null"
-        metrics_output = self._ssh_run_on_hypervisor(hypervisor_ip, cmd_https)
-        if metrics_output.strip():
-            return metrics_output
-        cmd_http = "curl -s http://127.0.0.1:9105/metrics 2>/dev/null"
-        return self._ssh_run_on_hypervisor(hypervisor_ip, cmd_http)
+        return self._ssh_run_on_hypervisor(
+            hypervisor_ip, network_exporter_curl(hypervisor_ip),
+            check_rc=False)
 
     def _scrape_ovn_metrics_text(self, hypervisor_ip):
         """Return OVN controller exporter Prometheus text from a compute node."""
@@ -1427,8 +1448,7 @@ class NetworkExporterMetricsBase(base_test.BaseTest):
         """Fetch pmd-perf-show and :9105 metrics in one SSH round-trip."""
         cmd = (
             'sudo ovs-appctl dpif-netdev/pmd-perf-show 2>/dev/null; '
-            'curl -sk https://127.0.0.1:9105/metrics 2>/dev/null || '
-            'curl -s http://127.0.0.1:9105/metrics 2>/dev/null')
+            + network_exporter_curl(hypervisor_ip))
         return self._ssh_run_on_hypervisor(hypervisor_ip, cmd, check_rc=False)
 
     def _pmd_alignment_allowed_delta(self, expected, reported):
@@ -1617,8 +1637,7 @@ class NetworkExporterMetricsBase(base_test.BaseTest):
         """Fetch pmd-rxq-show and :9105 metrics in one SSH round-trip."""
         cmd = (
             'sudo ovs-appctl dpif-netdev/pmd-rxq-show 2>/dev/null; '
-            'curl -sk https://127.0.0.1:9105/metrics 2>/dev/null || '
-            'curl -s http://127.0.0.1:9105/metrics 2>/dev/null')
+            + network_exporter_curl(hypervisor_ip))
         return self._ssh_run_on_hypervisor(hypervisor_ip, cmd, check_rc=False)
 
     def _pmd_gauge_tolerance(self):
@@ -1803,9 +1822,8 @@ class NetworkExporterMetricsBase(base_test.BaseTest):
             "MEMORY_SHOW=$(sudo ovs-appctl memory/show 2>/dev/null || "
             "ovs-appctl memory/show 2>/dev/null); "
             "printf '%%s\\n%s\\n' \"$MEMORY_SHOW\" '%s'; "
-            "curl -sk https://127.0.0.1:9105/metrics 2>/dev/null || "
-            "curl -s http://127.0.0.1:9105/metrics 2>/dev/null"
-            % (MEMORY_METRICS_DELIMITER, MEMORY_METRICS_DELIMITER))
+            % (MEMORY_METRICS_DELIMITER, MEMORY_METRICS_DELIMITER)
+            + network_exporter_curl(hypervisor_ip))
         return self._ssh_run_on_hypervisor(hypervisor_ip, cmd, check_rc=False)
 
     def _split_memory_show_and_metrics(self, combined_output):
@@ -1997,10 +2015,9 @@ class NetworkExporterMetricsBase(base_test.BaseTest):
             "2>/dev/null || sudo podman exec ovn_controller ovn-appctl "
             "-t ovn-controller coverage/show 2>/dev/null); "
             "printf '%%s\\n%s\\n' \"$COVERAGE\" '%s'; "
-            "curl -sk https://127.0.0.1:9105/metrics 2>/dev/null || "
-            "curl -s http://127.0.0.1:9105/metrics 2>/dev/null"
             % (OVN_COVERAGE_METRICS_DELIMITER,
-               OVN_COVERAGE_METRICS_DELIMITER))
+               OVN_COVERAGE_METRICS_DELIMITER)
+            + network_exporter_curl(hypervisor_ip))
         return self._ssh_run_on_hypervisor(hypervisor_ip, cmd, check_rc=False)
 
     def _split_ovn_coverage_and_metrics(self, combined_output):
@@ -2651,11 +2668,7 @@ class NetworkExporterMetricsBase(base_test.BaseTest):
         grep = "grep '^%s{'" % metric_name
         for key in sorted(labels):
             grep += " | grep '%s=\"%s\"'" % (key, labels[key])
-        for cmd in (
-                "curl -sk https://127.0.0.1:9105/metrics 2>/dev/null | %s"
-                % grep,
-                "curl -s http://127.0.0.1:9105/metrics 2>/dev/null | %s"
-                % grep):
+        for cmd in ("%s | %s" % (network_exporter_curl(hypervisor_ip), grep),):
             out = self._ssh_run_on_hypervisor(hypervisor_ip, cmd)
             for line in out.splitlines():
                 match = value_pattern.search(line.strip())
