@@ -238,6 +238,33 @@ NfvPluginOptions = [
                     'Does not rely on a guest socket listener; L2 multicast '
                     'flooding on the direct segment is enough for the NIC '
                     'counter.'),
+    cfg.BoolOpt('network_exporter_frr_expected',
+                default=False,
+                help='Whether the deployment under test is expected to run '
+                     'FRR with BGP-EVPN (the openstack-network-exporter frr '
+                     'collector, PR #74). False (default) makes the FRR '
+                     'metric tests SkipTest when no FRR/vtysh is reachable, '
+                     'so they are harmless on CI jobs without BGP-EVPN. Set '
+                     'True on jobs that do deploy it to turn those skips into '
+                     'failures.'),
+    cfg.StrOpt('network_exporter_frr_vtysh_container',
+               default='frr',
+               help='Podman container name to exec vtysh in when the host '
+                    'vtysh is not directly available (RHOSO EDPM runs FRR in '
+                    'a container). Used as the ground-truth source the frr_* '
+                    'exporter metrics are compared against.'),
+    cfg.IntOpt('network_exporter_frr_counter_wait_sec',
+               default=90,
+               help='Seconds to wait between scrapes in the BGP message '
+                    'counter monotonicity test. Should exceed one BGP '
+                    'keepalive interval (default 60s) so '
+                    'frr_bgp_peer_messages_*_total advance on an established '
+                    'peer without any topology change.'),
+    cfg.IntOpt('network_exporter_frr_uptime_tolerance_sec',
+               default=30,
+               help='Allowed difference (seconds) between '
+                    'frr_bgp_peer_uptime_seconds and the vtysh peerUptimeMsec '
+                    'ground truth, for scrape vs. CLI timing skew.'),
     cfg.BoolOpt('use_neutron_api_v2',
                 default=False,
                 help="Use neutron-tempest-plugin clients"),

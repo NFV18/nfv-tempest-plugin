@@ -216,6 +216,87 @@ NET_VF_METRIC_TO_SYSFS_STAT = {
     NET_VF_RECEIVE_DROPPED_METRIC: 'rx_dropped',
     NET_VF_TRANSMIT_DROPPED_METRIC: 'tx_dropped',
 }
+# FRR collector metrics (openstack-network-exporter PR #74). The frr collector
+# reads the FRR daemon VTY sockets under /run/frr and is served by the same
+# exporter as the OVS/net_vf metrics (compute :9105, federated to
+# metric-storage). project_id is enriched from the OVN NB Logical_Router
+# table (vr<router-uuid[:12]> -> neutron:tenant_id) and degrades to "" when NB
+# is unreachable, like the net_vf_info / router-port enrichment.
+FRR_BGP_PEER_STATE_METRIC = 'frr_bgp_peer_state'
+FRR_BGP_PEER_UPTIME_SECONDS_METRIC = 'frr_bgp_peer_uptime_seconds'
+FRR_BGP_PEER_PREFIXES_RECEIVED_METRIC = 'frr_bgp_peer_prefixes_received'
+FRR_BGP_PEER_PREFIXES_ADVERTISED_METRIC = 'frr_bgp_peer_prefixes_advertised'
+FRR_BGP_PEER_MESSAGES_SENT_METRIC = 'frr_bgp_peer_messages_sent_total'
+FRR_BGP_PEER_MESSAGES_RECEIVED_METRIC = 'frr_bgp_peer_messages_received_total'
+FRR_BGP_PEER_GAUGE_METRICS = (
+    FRR_BGP_PEER_STATE_METRIC,
+    FRR_BGP_PEER_UPTIME_SECONDS_METRIC,
+    FRR_BGP_PEER_PREFIXES_RECEIVED_METRIC,
+    FRR_BGP_PEER_PREFIXES_ADVERTISED_METRIC,
+)
+FRR_BGP_PEER_COUNTER_METRICS = (
+    FRR_BGP_PEER_MESSAGES_SENT_METRIC,
+    FRR_BGP_PEER_MESSAGES_RECEIVED_METRIC,
+)
+FRR_BGP_PEER_METRICS = (
+    FRR_BGP_PEER_GAUGE_METRICS + FRR_BGP_PEER_COUNTER_METRICS)
+# BGP peer identity labels (exporter + vtysh), used to key sample maps.
+FRR_BGP_PEER_KEY_LABELS = ('vrf', 'peer', 'afi')
+# Mirrors the collector's bgpStateToFloat(): unknown states map to -1.
+FRR_BGP_STATE_TO_FLOAT = {
+    'idle': 0,
+    'connect': 1,
+    'active': 2,
+    'opensent': 3,
+    'openconfirm': 4,
+    'established': 5,
+}
+FRR_BGP_STATE_ESTABLISHED = 5
+FRR_BGP_STATE_UNKNOWN = -1
+# frr_bgp_peer_<metric> -> its vtysh "show bgp summary json" peer field.
+FRR_BGP_PEER_METRIC_TO_SUMMARY_FIELD = {
+    FRR_BGP_PEER_PREFIXES_RECEIVED_METRIC: 'pfxRcd',
+    FRR_BGP_PEER_PREFIXES_ADVERTISED_METRIC: 'pfxSnt',
+    FRR_BGP_PEER_MESSAGES_SENT_METRIC: 'msgSent',
+    FRR_BGP_PEER_MESSAGES_RECEIVED_METRIC: 'msgRcvd',
+}
+FRR_EVPN_ROUTE_COUNT_METRIC = 'frr_evpn_route_count'
+FRR_EVPN_RMAC_COUNT_METRIC = 'frr_evpn_rmac_count'
+FRR_EVPN_ARP_CACHE_COUNT_METRIC = 'frr_evpn_arp_cache_count'
+FRR_EVPN_METRICS = (
+    FRR_EVPN_ROUTE_COUNT_METRIC,
+    FRR_EVPN_RMAC_COUNT_METRIC,
+    FRR_EVPN_ARP_CACHE_COUNT_METRIC,
+)
+FRR_VRF_VNI_INFO_METRIC = 'frr_vrf_vni_info'
+FRR_VRF_VNI_KEY_LABELS = ('vrf', 'vni')
+FRR_ROUTE_COUNT_TOTAL_METRIC = 'frr_route_count_total'
+FRR_ROUTE_FIB_COUNT_TOTAL_METRIC = 'frr_route_fib_count_total'
+FRR_ROUTE_METRICS = (
+    FRR_ROUTE_COUNT_TOTAL_METRIC,
+    FRR_ROUTE_FIB_COUNT_TOTAL_METRIC,
+)
+FRR_ROUTE_KEY_LABELS = ('vrf', 'protocol')
+# frr_route_*_total -> the "show ip route vrf all summary json" route field.
+FRR_ROUTE_METRIC_TO_SUMMARY_FIELD = {
+    FRR_ROUTE_COUNT_TOTAL_METRIC: 'rib',
+    FRR_ROUTE_FIB_COUNT_TOTAL_METRIC: 'fib',
+}
+# project_id is the only NB-enriched label the FRR metrics carry.
+FRR_PROJECT_ID_LABEL = 'project_id'
+# Metrics that carry the project_id enrichment label (VRF-scoped families).
+FRR_PROJECT_ID_METRICS = (
+    FRR_BGP_PEER_METRICS
+    + (FRR_VRF_VNI_INFO_METRIC,)
+    + FRR_ROUTE_METRICS)
+FRR_DEFAULT_VRF = 'default'
+# vtysh ground-truth commands (same JSON the collector parses), per daemon.
+FRR_VTYSH_BGP_SUMMARY = 'show bgp summary json'
+FRR_VTYSH_EVPN_ROUTES = 'show bgp l2vpn evpn json'
+FRR_VTYSH_VRF_VNI = 'show vrf vni json'
+FRR_VTYSH_EVPN_RMAC = 'show evpn rmac vni all json'
+FRR_VTYSH_EVPN_ARP = 'show evpn arp-cache vni all json'
+FRR_VTYSH_ROUTE_SUMMARY = 'show ip route vrf all summary json'
 # OVN/K8s service metrics (northd, controller, etc.), not compute :9105
 OVN_K8S_METRICS_PORT = ':1981'
 # Namespace the RHOSO control plane (and the ovn-controller-metrics
